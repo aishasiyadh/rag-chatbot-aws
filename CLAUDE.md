@@ -10,7 +10,10 @@ explain every file in an interview.
 - AWS (region: <your-region>): Lambda (Python 3.12), API Gateway HTTP API,
   S3, CloudFront, SSM Parameter Store, Budgets, CloudWatch.
 - Embeddings: fastembed + BAAI/bge-small-en-v1.5 (open source, runs in-process).
-- LLM: Gemini API free tier behind a provider adapter; Ollama locally for eval runs.
+- LLM: Gemini API free tier behind a provider adapter; OpenRouter free models as
+  fallback. No local LLM (dev laptop: 8 GB RAM, no GPU).
+- Eval: retrieval metrics need no LLM; answer checks cache LLM responses and
+  respect free-tier rate limits.
 - Vector store: PostgreSQL + pgvector on Supabase (free tier).
 - Guardrails: Presidio (PII), similarity threshold, topic and injection checks in code.
 - Terraform, GitHub Actions with OIDC.

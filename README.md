@@ -24,7 +24,7 @@ Questions: chat page -> API Gateway -> query Lambda (embed, vector search, guard
 | Compute / API | AWS Lambda (Python 3.12), API Gateway HTTP API |
 | Storage / front end | S3, CloudFront |
 | Embeddings | fastembed + BAAI/bge-small-en-v1.5 (open source) |
-| LLM | Gemini API free tier (provider adapter; Ollama for local eval) |
+| LLM | Gemini API free tier, OpenRouter free models as fallback (provider adapter) |
 | Vector store | PostgreSQL + pgvector (Supabase free tier) |
 | Guardrails | Presidio PII masking, similarity threshold, topic and injection checks |
 | IaC / CI/CD | Terraform, GitHub Actions with OIDC |
