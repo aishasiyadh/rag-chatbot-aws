@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS chunks (
 
 CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw
     ON chunks USING hnsw (embedding vector_cosine_ops);
+
+-- Settings of the last completed ingest (chunk size, model), so evaluation
+-- runs are labelled with the configuration actually loaded.
+CREATE TABLE IF NOT EXISTS ingest_meta (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
 """
 
 
@@ -65,4 +72,19 @@ def reset_schema(conn: psycopg.Connection, dim: int) -> None:
     with conn.transaction():
         conn.execute("DROP TABLE IF EXISTS chunks")
         conn.execute("DROP TABLE IF EXISTS documents")
+        conn.execute("DROP TABLE IF EXISTS ingest_meta")
     ensure_schema(conn, dim)
+
+
+def set_meta(conn: psycopg.Connection, values: dict[str, object]) -> None:
+    with conn.transaction():
+        for key, value in values.items():
+            conn.execute(
+                "INSERT INTO ingest_meta (key, value) VALUES (%s, %s) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                (key, str(value)),
+            )
+
+
+def get_meta(conn: psycopg.Connection) -> dict[str, str]:
+    return dict(conn.execute("SELECT key, value FROM ingest_meta").fetchall())

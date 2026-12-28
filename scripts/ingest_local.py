@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.common.config import REPO_ROOT, load_settings  # noqa: E402
-from app.common.db import connect, ensure_schema, reset_schema  # noqa: E402
+from app.common.db import connect, ensure_schema, reset_schema, set_meta  # noqa: E402
 from app.ingest.embedder import FastEmbedder  # noqa: E402
 from app.ingest.pipeline import ingest_path  # noqa: E402
 
@@ -52,6 +52,10 @@ def main() -> None:
         elapsed = time.perf_counter() - start
 
         total_chunks = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+        set_meta(conn, {"chunk_tokens": settings.chunk_tokens,
+                        "chunk_overlap": settings.chunk_overlap,
+                        "embedding_model": settings.embedding_model,
+                        "documents": len(results), "chunks": total_chunks})
 
     new = [r for r in results if not r.skipped]
     print(f"Chunk size {settings.chunk_tokens} tokens, overlap {settings.chunk_overlap}")

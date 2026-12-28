@@ -57,7 +57,20 @@ lookups, multi-document, manuals, date-specific log facts) and 5 the documents
 cannot answer. Each answerable question stores an exact evidence quote that the
 tests verify against its source documents.
 
-_Results (hit rate @5, MRR, citation accuracy, refusal rate) to be added in Phase 3._
+Run against the documents currently loaded in pgvector:
+
+```bash
+python eval/run_eval.py retrieval    # hit rate @5, MRR @5 (no LLM calls, free)
+python eval/run_eval.py answers      # citation accuracy, refusals (30 LLM calls, cached)
+```
+
+Results are saved per chunk size in `eval/results/` and summarised in
+[`eval/results.md`](eval/results.md). LLM answers are cached by prompt, so
+re-runs cost nothing and a run stopped by the free-tier quota resumes later.
+
+Retrieval is scored at the document level over the 5 chunks the LLM sees.
+The report also compares the top similarity score of answerable and
+unanswerable questions, which is the data for choosing `MIN_SIMILARITY`.
 
 ## Run locally (Phase 2 prototype)
 Needs Python 3.12, a Supabase project with the `vector` extension enabled, and

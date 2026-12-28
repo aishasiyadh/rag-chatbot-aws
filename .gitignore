@@ -19,6 +19,9 @@ dist/
 *.zip
 package/
 
+# Cached LLM answers from evaluation runs
+eval/.cache/
+
 # Model caches (fastembed downloads)
 .cache/
 models/

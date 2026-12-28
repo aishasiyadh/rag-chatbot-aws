@@ -50,9 +50,11 @@ def main() -> None:
         try:
             answer = answer_question(args.question, retriever, llm, settings)
         except LLMError as exc:
-            sys.exit(f"\nThe LLM call failed: {exc}\n"
-                     "Try again in a minute, set GEMINI_FALLBACK_MODEL in .env, "
-                     "or switch GEMINI_MODEL to a less busy model.")
+            hint = ("The model is busy or rate-limited: try again in a minute, or set "
+                    "GEMINI_FALLBACK_MODEL in .env." if exc.retryable else
+                    "This will not fix itself: check the model name and API key in .env "
+                    "(python scripts/list_models.py lists the models).")
+            sys.exit(f"\nThe LLM call failed: {exc}\n{hint}")
 
     print(f"\n{answer.text}\n")
     if getattr(llm, "last_model", None):

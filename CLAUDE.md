@@ -37,4 +37,5 @@ explain every file in an interview.
 - Ingest: python scripts/ingest_local.py [--reset] [--chunk-tokens N]
 - Ask: python scripts/ask.py "question" [--show-chunks] [--retrieve-only]
 - Gemini models: python scripts/list_models.py
+- Eval: python eval/run_eval.py retrieval | answers [--limit N] | report
 - Terraform: terraform fmt && terraform validate && terraform plan

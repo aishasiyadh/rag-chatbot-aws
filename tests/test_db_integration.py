@@ -80,3 +80,22 @@ def test_search_uses_hnsw_index(setup):
         "EXPLAIN SELECT doc_id FROM chunks ORDER BY embedding <=> %s LIMIT 5", (q,)).fetchall())
     conn.execute("SET enable_seqscan = on")
     assert "chunks_embedding_hnsw" in plan
+
+
+def test_ingest_meta_round_trip(setup):
+    conn, _, _, _ = setup
+    from app.common.db import get_meta, set_meta
+    set_meta(conn, {"chunk_tokens": 400, "chunks": 303})
+    set_meta(conn, {"chunks": 310})
+    assert get_meta(conn) == {"chunk_tokens": "400", "chunks": "310"}
+
+
+def test_retrieval_eval_runs_end_to_end(setup):
+    """The real eval loop over the real question set (fake embedder, so scores are low)."""
+    conn, embedder, settings, _ = setup
+    from eval.metrics import summarize_retrieval
+    from eval.run_eval import load_questions, run_retrieval
+    rows = run_retrieval(load_questions(), lambda q, k: retrieve(conn, embedder, q, k), settings.top_k)
+    summary = summarize_retrieval(rows, settings.top_k)
+    assert summary["overall"]["questions"] == 25
+    assert 0 < summary["overall"]["hit_rate"] <= 1
