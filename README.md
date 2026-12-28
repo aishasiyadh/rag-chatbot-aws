@@ -48,7 +48,7 @@ need more than one document.
 ```bash
 python scripts/generate_logs.py      # regenerate data/sample_docs
 python scripts/build_questions.py    # regenerate eval/questions.jsonl
-pytest -q                            # dataset and question checks
+pytest -q                            # all unit tests
 ```
 
 ## Evaluation
@@ -58,6 +58,40 @@ cannot answer. Each answerable question stores an exact evidence quote that the
 tests verify against its source documents.
 
 _Results (hit rate @5, MRR, citation accuracy, refusal rate) to be added in Phase 3._
+
+## Run locally (Phase 2 prototype)
+Needs Python 3.12, a Supabase project with the `vector` extension enabled, and
+a Gemini API key. Commands are for Windows PowerShell.
+
+```bash
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt -r requirements-dev.txt
+copy .env.example .env        # then fill in DATABASE_URL and GEMINI_API_KEY
+python scripts/list_models.py # pick a flash model, set GEMINI_MODEL in .env
+python scripts/ingest_local.py
+python scripts/ask.py "Why did COMP-40 keep tripping in October?" --show-chunks
+```
+
+### How a question is answered
+1. The question is embedded with the same open-source model used for documents
+   (bge-small, 384 dimensions, on the CPU).
+2. pgvector returns the 5 chunks with the highest cosine similarity, using an
+   HNSW index.
+3. If even the best chunk is below `MIN_SIMILARITY`, the bot answers "I don't
+   know" without calling the LLM.
+4. Otherwise the chunks go to the LLM with instructions to answer only from
+   them and cite document IDs.
+5. Cited IDs are checked against the retrieved chunks; any citation the model
+   invented is flagged.
+
+### Design choices
+- **Section-aware chunking** (about 400 tokens, 50 overlap) at `##` headings,
+  with a header naming the document, date and machine on every chunk.
+- **Idempotent ingest**: a fingerprint of text + chunk settings + model skips
+  unchanged documents; changed ones are replaced in one transaction.
+- **Provider-agnostic LLM** over plain HTTPS (Gemini or OpenRouter), with
+  retry and backoff for free-tier rate limits.
 
 ## How to deploy
 _To be written in Phase 4 and 7._

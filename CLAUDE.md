@@ -33,5 +33,8 @@ explain every file in an interview.
 
 ## Commands
 - Regenerate data: python scripts/generate_logs.py
-- Tests: pytest -q
+- Tests: pytest -q  (DB integration tests need TEST_DATABASE_URL to a throwaway DB)
+- Ingest: python scripts/ingest_local.py [--reset] [--chunk-tokens N]
+- Ask: python scripts/ask.py "question" [--show-chunks] [--retrieve-only]
+- Gemini models: python scripts/list_models.py
 - Terraform: terraform fmt && terraform validate && terraform plan
