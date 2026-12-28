@@ -1,0 +1,44 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Lambda packaging
+*.zip
+package/
+
+# Model caches (fastembed downloads)
+.cache/
+models/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraform.tfstate.lock.info
+
+# Real (non-synthetic) data must never be committed
+data/real/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
