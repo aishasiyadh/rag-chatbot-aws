@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.common.config import load_settings  # noqa: E402
 from app.common.db import connect  # noqa: E402
 from app.ingest.embedder import FastEmbedder  # noqa: E402
-from app.query.llm import make_llm  # noqa: E402
+from app.query.llm import LLMError, make_llm  # noqa: E402
 from app.query.rag import answer_question  # noqa: E402
 from app.query.retriever import retrieve  # noqa: E402
 
@@ -46,9 +46,17 @@ def main() -> None:
             print_chunks(retriever(args.question, settings.top_k))
             return
 
-        answer = answer_question(args.question, retriever, make_llm(settings), settings)
+        llm = make_llm(settings)
+        try:
+            answer = answer_question(args.question, retriever, llm, settings)
+        except LLMError as exc:
+            sys.exit(f"\nThe LLM call failed: {exc}\n"
+                     "Try again in a minute, set GEMINI_FALLBACK_MODEL in .env, "
+                     "or switch GEMINI_MODEL to a less busy model.")
 
     print(f"\n{answer.text}\n")
+    if getattr(llm, "last_model", None):
+        print(f"(answered by {llm.last_model})")
     if answer.refused:
         print(f"(refused: {answer.refusal_reason})")
     print(f"Cited: {', '.join(answer.citations) or 'none'}")

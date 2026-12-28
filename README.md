@@ -91,7 +91,8 @@ python scripts/ask.py "Why did COMP-40 keep tripping in October?" --show-chunks
 - **Idempotent ingest**: a fingerprint of text + chunk settings + model skips
   unchanged documents; changed ones are replaced in one transaction.
 - **Provider-agnostic LLM** over plain HTTPS (Gemini or OpenRouter), with
-  retry and backoff for free-tier rate limits.
+  retry and backoff for free-tier rate limits, and an optional fallback model
+  (`GEMINI_FALLBACK_MODEL`) used when the primary is overloaded or times out.
 
 ## How to deploy
 _To be written in Phase 4 and 7._

@@ -3,7 +3,9 @@
 Both are called with plain HTTPS requests (no vendor SDKs), which keeps the
 Lambda package small and makes the switch a single LLM_PROVIDER setting.
 Rate-limit (429) and temporary server errors are retried with backoff, since
-free tiers hit their per-minute limits quickly.
+free tiers hit their per-minute limits quickly. If the model is still
+overloaded or too slow, FallbackLLM switches to a second model, which has its
+own quota and is often less busy.
 """
 
 from __future__ import annotations
@@ -19,11 +21,17 @@ RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
 class LLMError(RuntimeError):
-    pass
+    """retryable=True means another model might succeed (overload, timeout,
+    rate limit); False means the request itself is wrong (bad key or model)."""
+
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 class LLM(Protocol):
     name: str
+    last_model: str | None
 
     def generate(self, system: str, user: str) -> str: ...
 
@@ -39,11 +47,18 @@ class _HttpLLM:
         self.api_key, self.model = api_key, model
         self.session = session or requests.Session()
         self.timeout, self.max_attempts, self.base_delay = timeout, max_attempts, base_delay
+        self.last_model: str | None = None
 
     def _post(self, url: str, headers: dict, body: dict) -> dict:
         for attempt in range(1, self.max_attempts + 1):
-            resp = self.session.post(url, headers=headers, json=body, timeout=self.timeout)
+            try:
+                resp = self.session.post(url, headers=headers, json=body, timeout=self.timeout)
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                # A slow model rarely gets faster on retry; let the fallback take over.
+                raise LLMError(f"{self.name} ({self.model}) did not respond: "
+                               f"{type(exc).__name__}", retryable=True) from None
             if resp.status_code == 200:
+                self.last_model = self.model
                 return resp.json()
             if resp.status_code in RETRY_STATUS and attempt < self.max_attempts:
                 retry_after = resp.headers.get("Retry-After", "")
@@ -51,8 +66,9 @@ class _HttpLLM:
                 time.sleep(delay)
                 continue
             # Never include headers in the error: they carry the API key.
-            raise LLMError(f"{self.name} returned HTTP {resp.status_code}: {resp.text[:300]}")
-        raise LLMError(f"{self.name}: retries exhausted")
+            raise LLMError(f"{self.name} ({self.model}) returned HTTP {resp.status_code}: "
+                           f"{resp.text[:300]}", retryable=resp.status_code in RETRY_STATUS)
+        raise LLMError(f"{self.name}: retries exhausted", retryable=True)
 
 
 class GeminiLLM(_HttpLLM):
@@ -104,9 +120,33 @@ class OpenRouterLLM(_HttpLLM):
         return text
 
 
+class FallbackLLM:
+    """Try the primary model; on overload, rate limit or timeout use the fallback."""
+
+    def __init__(self, primary: LLM, fallback: LLM):
+        self.primary, self.fallback = primary, fallback
+        self.name = f"{primary.name} with fallback"
+        self.last_model: str | None = None
+
+    def generate(self, system: str, user: str) -> str:
+        try:
+            text = self.primary.generate(system, user)
+            self.last_model = self.primary.last_model
+        except LLMError as exc:
+            if not exc.retryable:
+                raise
+            text = self.fallback.generate(system, user)
+            self.last_model = self.fallback.last_model
+        return text
+
+
 def make_llm(settings: Settings) -> LLM:
     if settings.llm_provider == "gemini":
-        return GeminiLLM(settings.gemini_api_key, settings.gemini_model)
+        primary = GeminiLLM(settings.gemini_api_key, settings.gemini_model)
+        if settings.gemini_fallback_model:
+            return FallbackLLM(primary, GeminiLLM(settings.gemini_api_key,
+                                                  settings.gemini_fallback_model))
+        return primary
     if settings.llm_provider == "openrouter":
         return OpenRouterLLM(settings.openrouter_api_key, settings.openrouter_model)
     raise LLMError(f"Unknown LLM_PROVIDER {settings.llm_provider!r}; use gemini or openrouter")

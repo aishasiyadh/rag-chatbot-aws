@@ -1,8 +1,9 @@
 import pytest
+import requests
 
 from app.common.config import Settings
 from app.query import llm as llm_module
-from app.query.llm import GeminiLLM, LLMError, OpenRouterLLM, make_llm
+from app.query.llm import FallbackLLM, GeminiLLM, LLMError, OpenRouterLLM, make_llm
 from tests.fakes import FakeResponse, FakeSession
 
 GEMINI_OK = {"candidates": [{"content": {"parts": [{"text": "Relay faulty [WO-0071]."}]},
@@ -87,3 +88,51 @@ def test_make_llm_picks_provider():
     assert isinstance(make_llm(s), OpenRouterLLM)
     with pytest.raises(LLMError, match="Unknown"):
         make_llm(Settings(database_url="x", llm_provider="other"))
+
+
+def test_timeout_raises_retryable_error_without_retrying():
+    session = FakeSession([requests.Timeout("slow")])
+    with pytest.raises(LLMError) as info:
+        GeminiLLM("KEY", "busy-model", session=session).generate("s", "u")
+    assert info.value.retryable and "busy-model" in str(info.value)
+    assert len(session.calls) == 1
+
+
+def test_overload_after_retries_is_retryable():
+    session = FakeSession([FakeResponse(503)] * 4)
+    with pytest.raises(LLMError) as info:
+        GeminiLLM("KEY", "m", session=session).generate("s", "u")
+    assert info.value.retryable
+
+
+def test_fallback_used_when_primary_overloaded():
+    primary = GeminiLLM("KEY", "new-model", session=FakeSession([FakeResponse(503)] * 4))
+    backup_session = FakeSession([FakeResponse(200, GEMINI_OK)])
+    fallback = GeminiLLM("KEY", "old-model", session=backup_session)
+    llm = FallbackLLM(primary, fallback)
+    assert llm.generate("s", "u").startswith("Relay")
+    assert llm.last_model == "old-model"
+    assert backup_session.calls[0]["url"].endswith("/old-model:generateContent")
+
+
+def test_primary_success_does_not_touch_fallback():
+    backup_session = FakeSession([])
+    llm = FallbackLLM(GeminiLLM("KEY", "new-model", session=FakeSession([FakeResponse(200, GEMINI_OK)])),
+                      GeminiLLM("KEY", "old-model", session=backup_session))
+    llm.generate("s", "u")
+    assert llm.last_model == "new-model" and backup_session.calls == []
+
+
+def test_fallback_not_used_for_bad_request():
+    backup_session = FakeSession([FakeResponse(200, GEMINI_OK)])
+    llm = FallbackLLM(GeminiLLM("KEY", "m", session=FakeSession([FakeResponse(400)])),
+                      GeminiLLM("KEY", "m2", session=backup_session))
+    with pytest.raises(LLMError):
+        llm.generate("s", "u")
+    assert backup_session.calls == []
+
+
+def test_make_llm_adds_fallback_when_configured():
+    s = Settings(database_url="x", gemini_api_key="k", gemini_model="a", gemini_fallback_model="b")
+    assert isinstance(make_llm(s), FallbackLLM)
+    assert isinstance(make_llm(Settings(database_url="x", gemini_api_key="k", gemini_model="a")), GeminiLLM)

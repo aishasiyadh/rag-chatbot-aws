@@ -46,7 +46,7 @@ class FakeResponse:
 
 
 class FakeSession:
-    """Records POST calls and replays queued responses."""
+    """Records POST calls and replays queued responses (or raises queued exceptions)."""
 
     def __init__(self, responses: list[FakeResponse]):
         self.responses = list(responses)
@@ -54,7 +54,10 @@ class FakeSession:
 
     def post(self, url, headers=None, json=None, timeout=None):
         self.calls.append({"url": url, "headers": headers, "json": json})
-        return self.responses.pop(0)
+        item = self.responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 class FakeLLM:
@@ -63,6 +66,7 @@ class FakeLLM:
     def __init__(self, reply: str):
         self.reply = reply
         self.calls: list[tuple[str, str]] = []
+        self.last_model = "fake-model"
 
     def generate(self, system: str, user: str) -> str:
         self.calls.append((system, user))

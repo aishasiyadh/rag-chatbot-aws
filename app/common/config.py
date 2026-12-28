@@ -39,6 +39,7 @@ class Settings:
     llm_provider: str = "gemini"
     gemini_api_key: str = ""
     gemini_model: str = ""
+    gemini_fallback_model: str = ""
     openrouter_api_key: str = ""
     openrouter_model: str = ""
 
@@ -62,6 +63,7 @@ def load_settings() -> Settings:
         llm_provider=env.get("LLM_PROVIDER", Settings.llm_provider).lower(),
         gemini_api_key=env.get("GEMINI_API_KEY", ""),
         gemini_model=env.get("GEMINI_MODEL", ""),
+        gemini_fallback_model=env.get("GEMINI_FALLBACK_MODEL", ""),
         openrouter_api_key=env.get("OPENROUTER_API_KEY", ""),
         openrouter_model=env.get("OPENROUTER_MODEL", ""),
     )
