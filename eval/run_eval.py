@@ -33,7 +33,7 @@ from app.query.llm import LLM, LLMError  # noqa: E402
 from app.query.rag import Retriever, answer_question  # noqa: E402
 from eval.metrics import (AnswerRow, RetrievalRow, summarize_answers,  # noqa: E402
                           summarize_retrieval, unique_docs)
-from eval.report import write_report  # noqa: E402
+from eval.report import num, pct, write_report  # noqa: E402
 
 EVAL_DIR = REPO_ROOT / "eval"
 QUESTIONS = EVAL_DIR / "questions.jsonl"
@@ -124,6 +124,32 @@ def save_section(label: str, config: dict, section: str, payload: dict) -> Path:
     return path
 
 
+def format_retrieval_summary(summary: dict) -> str:
+    k, o = summary["k"], summary["overall"]
+    lines = [f"Hit rate @{k}: {pct(o['hit_rate'])}   MRR @{k}: {num(o['mrr'])}"]
+    for cat, s in summary["by_category"].items():
+        lines.append(f"  {cat:10s} hit rate {pct(s['hit_rate'])}  MRR {num(s['mrr'])}  ({s['questions']} q)")
+    for group, st in summary["top_similarity"].items():
+        if st:
+            lines.append(f"Top similarity, {group}: mean {num(st['mean'])} "
+                         f"(min {num(st['min'])}, max {num(st['max'])})")
+    if summary["misses"]:
+        lines.append(f"Missed (no correct doc in top {k}): {', '.join(summary['misses'])}")
+    return "\n".join(lines)
+
+
+def format_answer_summary(summary: dict) -> str:
+    """Rates are None when the questions run include no question of that kind
+    (for example --limit 3 includes no unanswerable question); shown as '-'."""
+    lines = [f"Citation accuracy: {pct(summary['citation_accuracy'])}   "
+             f"False refusals: {pct(summary['false_refusal_rate'])}   "
+             f"Correct refusals: {pct(summary['correct_refusal_rate'])}   "
+             f"Invented citations: {summary['answers_with_unsupported_citations']}"]
+    if summary["wrong"]:
+        lines.append(f"Needs a look: {', '.join(summary['wrong'])}")
+    return "\n".join(lines)
+
+
 def llm_description(settings: Settings) -> str:
     if settings.llm_provider == "gemini":
         fallback = f" (fallback {settings.gemini_fallback_model})" if settings.gemini_fallback_model else ""
@@ -174,14 +200,7 @@ def main() -> None:
         if args.mode == "retrieval":
             rows = run_retrieval(questions, retriever, settings.top_k)
             summary = summarize_retrieval(rows, settings.top_k)
-            o = summary["overall"]
-            print(f"Hit rate @{settings.top_k}: {o['hit_rate']:.0%}   MRR @{settings.top_k}: {o['mrr']:.3f}")
-            for cat, s in summary["by_category"].items():
-                print(f"  {cat:10s} hit rate {s['hit_rate']:.0%}  MRR {s['mrr']:.3f}  ({s['questions']} q)")
-            sims = summary["top_similarity"]
-            print(f"Top similarity, answerable: {sims['answerable']}  unanswerable: {sims['unanswerable']}")
-            if summary["misses"]:
-                print(f"Missed (no correct doc in top {settings.top_k}): {', '.join(summary['misses'])}")
+            print(format_retrieval_summary(summary))
             payload = {"run_at": now, "summary": summary, "rows": [r.to_dict() for r in rows]}
 
         else:
@@ -194,12 +213,7 @@ def main() -> None:
                 sys.exit(f"\nStopped after {len(rows)} of {len(questions)} questions: {stopped}\n"
                          "Answers so far are cached. Run the same command again later to continue.")
             summary = summarize_answers(rows)
-            print(f"Citation accuracy: {summary['citation_accuracy']:.0%}   "
-                  f"False refusals: {summary['false_refusal_rate']:.0%}   "
-                  f"Correct refusals: {summary['correct_refusal_rate']:.0%}   "
-                  f"Invented citations: {summary['answers_with_unsupported_citations']}")
-            if summary["wrong"]:
-                print(f"Needs a look: {', '.join(summary['wrong'])}")
+            print(format_answer_summary(summary))
             payload = {"run_at": now, "llm": desc, "summary": summary,
                        "rows": [r.to_dict() for r in rows]}
 

@@ -184,3 +184,18 @@ def test_write_report_from_files(tmp_path):
     out = tmp_path / "results.md"
     write_report(tmp_path, questions_file, out)
     assert "| chunk400 | 303 | 100% |" in out.read_text()
+
+
+def test_console_summaries_handle_missing_question_types():
+    """--limit 3 runs only answerable questions: refusal rate is None, shown as '-'."""
+    answers_only = summarize_answers([_arow("Q1", True, ["A"], False, ["A"])])
+    assert answers_only["correct_refusal_rate"] is None
+    text = run_eval.format_answer_summary(answers_only)
+    assert "Citation accuracy: 100%" in text and "Correct refusals: -" in text
+
+    unanswerable_only = summarize_answers([_arow("U1", False, [], True)])
+    assert "Citation accuracy: -" in run_eval.format_answer_summary(unanswerable_only)
+
+    retrieval = summarize_retrieval([_rrow("Q1", "lookup", ["A"], ["A"])], k=5)
+    text = run_eval.format_retrieval_summary(retrieval)
+    assert "Hit rate @5: 100%   MRR @5: 1.000" in text and "unanswerable" not in text
